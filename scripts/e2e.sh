@@ -94,6 +94,14 @@ log "Building br binary..."
 cd "$PROJECT_ROOT"
 cargo build --release --quiet 2>/dev/null || cargo build --release
 
+# Compile the test binaries up front, outside the per-test timeout, so the
+# first test does not spend its whole budget building the release test crate.
+log "Building test binaries..."
+test_args=()
+for test in "${QUICK_TESTS[@]}"; do test_args+=(--test "$test"); done
+cargo test --release --no-run --quiet "${test_args[@]}" 2>/dev/null \
+    || cargo test --release --no-run "${test_args[@]}"
+
 # Create artifacts directory
 mkdir -p "$ARTIFACTS_DIR"
 
