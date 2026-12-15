@@ -14,7 +14,7 @@ tool_bin="${TOOL_BIN:-br}"
 cd "$target_dir"
 
 last_byte_hex() {
-  tail -c 1 .beads/issues.jsonl | xxd -p
+  tail -c 1 .beads/issues.jsonl | od -An -tx1 | tr -d ' \n'
 }
 
 case "$stage" in

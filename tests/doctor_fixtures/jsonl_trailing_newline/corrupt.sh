@@ -40,7 +40,7 @@ PY
 sha256sum .beads/issues.jsonl | awk '{print $1}' > .fixture_jsonl_pre_sha256
 
 # Sanity check: last byte must NOT be \n right now.
-last_byte=$(tail -c 1 .beads/issues.jsonl | xxd -p)
+last_byte=$(tail -c 1 .beads/issues.jsonl | od -An -tx1 | tr -d ' \n')
 if [ "$last_byte" = "0a" ]; then
   echo "corrupt: failed to strip trailing newline (last byte still 0x0a)" >&2
   exit 1
