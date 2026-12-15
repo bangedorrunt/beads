@@ -2742,6 +2742,7 @@ fn e2e_no_db_read_write() {
 
 #[cfg(target_os = "linux")]
 #[test]
+#[allow(clippy::too_many_lines)]
 fn e2e_no_db_sync_jsonl_rewriters_lock_before_loading_the_snapshot() {
     let _log = common::test_log("e2e_no_db_sync_jsonl_rewriters_lock_before_loading_the_snapshot");
     let workspace = BrWorkspace::new();

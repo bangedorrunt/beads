@@ -220,17 +220,14 @@ fn stats_output_context(
     cli: &config::CliOverrides,
     config_layer: &mut Option<config::ConfigLayer>,
 ) -> Result<OutputContext> {
-    let use_color = if matches!(output_format, OutputFormat::Text | OutputFormat::Csv) {
-        config::should_use_color(ensure_stats_config_layer(
+    let use_color = matches!(output_format, OutputFormat::Text | OutputFormat::Csv)
+        && config::should_use_color(ensure_stats_config_layer(
             beads_dir,
             storage,
             storage_ctx,
             cli,
             config_layer,
-        )?)
-    } else {
-        false
-    };
+        )?);
     Ok(OutputContext::from_output_format(
         output_format,
         quiet,
