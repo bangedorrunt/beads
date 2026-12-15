@@ -2351,14 +2351,8 @@ fn e2e_pending_merge_gate_refuses_file_only_mutations_without_changing_witnesses
     );
     assert_refused("br config edit", &config_edit);
     assert_unchanged("br config edit");
-
-    let agents_add = run_br(
-        &workspace,
-        ["agents", "--add", "--force"],
-        "pending_gate_agents_add",
-    );
-    assert_refused("br agents --add --force", &agents_add);
-    assert_unchanged("br agents --add --force");
+    // `br agents` never shipped in this fork (CHANGELOG: phantom CLI
+    // reference sections removed), so it is not a mutation to gate.
 }
 
 #[cfg(target_os = "linux")]
@@ -2415,7 +2409,7 @@ fn e2e_sync_merge_capacity_warning_survives_receipt_resume_and_renders_human() {
         &policy_path,
         r"
 workflow:
-  statuses: [open, in_progress, in_review, closed]
+  statuses: [open, in_progress, deferred, closed]
   capacity:
     statuses:
       in_progress:
@@ -2612,16 +2606,17 @@ workflow:
         &policy_path,
         r"
 workflow:
-  statuses: [open, in_progress, in_review, closed]
+  statuses: [open, in_progress, deferred, closed]
   capacity:
     statuses:
-      in_review:
+      deferred:
         soft: 1
         hard: 2
 ",
     )
-    .expect("write in-review soft-capacity policy");
-    write_external_status(&second_id, "in_review");
+    .expect("write deferred soft-capacity policy");
+    // `in_review` is not a status this fork accepts; deferred is built in.
+    write_external_status(&second_id, "deferred");
 
     let human_merge = run_br(
         &workspace,
@@ -2643,10 +2638,10 @@ workflow:
     let human_warning = &human_merge.stderr;
     assert!(
         human_warning.contains(&format!(
-            "Warning: transitioned {second_id} from open to in_review"
-        )) && human_warning.contains("repository status capacity 'in_review'")
+            "Warning: transitioned {second_id} from open to deferred"
+        )) && human_warning.contains("repository status capacity 'deferred'")
             && human_warning.contains("current: 0, prospective: 1, soft: 1")
-            && human_warning.contains("workflow.capacity.statuses.in_review")
+            && human_warning.contains("workflow.capacity.statuses.deferred")
             && human_warning.contains("Drain existing work before admitting more"),
         "human merge omitted actionable soft-capacity evidence:\n{human_warning}"
     );

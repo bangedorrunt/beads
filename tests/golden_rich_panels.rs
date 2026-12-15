@@ -271,9 +271,8 @@ fn run_rich_br_with_env(
         command_parts.join(" ")
     );
 
-    let mut cmd = Command::new("script");
+    let mut cmd = script_sh(&command_line);
     cmd.current_dir(root);
-    cmd.args(["-q", "/dev/null", "sh", "-c", &command_line]);
     clear_inherited_br_env(&mut cmd);
     cmd.env("HOME", root);
     cmd.env("COLUMNS", width.to_string());
@@ -534,9 +533,8 @@ fn human_errors_honor_terminal_color_controls() {
             sh_quote(binary.as_os_str()),
             if flag { "--no-color" } else { "" },
         );
-        let mut cmd = Command::new("script");
+        let mut cmd = script_sh(&command_line);
         cmd.current_dir(&fixture.root);
-        cmd.args(["-q", "/dev/null", "sh", "-c", &command_line]);
         clear_inherited_br_env(&mut cmd);
         cmd.env("HOME", &fixture.root);
         cmd.env("TERM", term);
@@ -554,4 +552,18 @@ fn human_errors_honor_terminal_color_controls() {
             "flag={flag}, NO_COLOR={no_color:?}, TERM={term}: {raw:?}"
         );
     }
+}
+
+/// `script(1)` running `sh -c <cmd>` on a fresh PTY. BSD/macOS takes the
+/// command as trailing argv; util-linux takes it with `-c` and needs `-e` to
+/// return the child's exit status.
+fn script_sh(command_line: &str) -> Command {
+    let mut c = Command::new("script");
+    if cfg!(target_os = "linux") {
+        c.env("SHELL", "/bin/sh")
+            .args(["-q", "-e", "-c", command_line, "/dev/null"]);
+    } else {
+        c.args(["-q", "/dev/null", "sh", "-c", command_line]);
+    }
+    c
 }

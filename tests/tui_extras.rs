@@ -198,6 +198,9 @@ fn pagination_window_keeps_selection_visible() {
 #[test]
 fn detail_scroll_and_view_toggles() {
     let mut app = app();
+    // Detail scrolling is bounded by the rendered bottom (f2c0bad), so give
+    // the detail pane a short viewport that the fixture issue overflows.
+    app.set_size(80, 8);
     app.handle_key(Key::Enter);
     assert_eq!(app.focus(), Focus::Detail);
     app.handle_key(Key::Down);
