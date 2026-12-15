@@ -172,7 +172,11 @@ fn verify_checksums_fragment_accepts_spaces_and_leading_dashes() -> Result<(), S
 
     let result = run_bash_step(&script, fixture.root(), &[])?;
     require_success(&result)?;
-    require_contains(&result.stdout, "artifact with spaces.tar.gz: OK")?;
+    // Newer coreutils quote a name with spaces in sha256sum's report
+    // ('artifact with spaces.tar.gz': OK); older ones print it bare.
+    if !result.stdout.contains("'artifact with spaces.tar.gz': OK") {
+        require_contains(&result.stdout, "artifact with spaces.tar.gz: OK")?;
+    }
     require_contains(&result.stdout, "--leading-artifact.tar.gz: OK")
 }
 

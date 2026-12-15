@@ -108,6 +108,13 @@ libc = "0.2.185"
 rustix = { version = "1.1.4", features = ["fs"] }
 signal-hook = "0.4.4"
 
+# Windows twins of the unix pieces above: cap-primitives opens the JSONL
+# directory without following links (src/sync/path.rs) and windows-sys ends
+# the process on a second Ctrl-C (src/shutdown.rs).
+[target.'cfg(windows)'.dependencies]
+cap-primitives = "3"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [build-dependencies]
 vergen-gix = { version = "10.0", features = ["build", "cargo", "rustc"] }
 
