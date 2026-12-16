@@ -1,6 +1,6 @@
 ---
 name: verify-ready-and-blocked
-description: Formally verify beads (br) ready-queue wave gating, timed-deferral wakeup, and blocked-issues projection via TLA+ and /statechart. Use when modifying src/storage/sqlite.rs (build_ready_issue_candidates_query, get_blocked_issues_with_projection, may_have_blocked_command_results) or src/cli/commands/blocked.rs.
+description: Formally verify beads (br) ready-queue wave gating, timed-deferral wakeup, and blocked-issues projection with the Spock model spec/ready_and_blocked.spock. Use when modifying src/storage/sqlite.rs (build_ready_issue_candidates_query, get_blocked_issues_with_projection, may_have_blocked_command_results) or src/cli/commands/blocked.rs.
 ---
 
 # Verify Beads Ready-Queue Wave Gating & Blocked Projection (`br`)
@@ -15,24 +15,18 @@ This skill formally models and checks `br`'s SQLite projections for `br ready` a
 
 ## Running the Formal Model
 
-Always run and inspect the TLA+ model using the `/statechart` skill:
-
 ```bash
-OUT_DIR="$(mktemp -d)"
-~/.agents/skills/statechart/scripts/statechart \
-  .agents/skills/verify-ready-and-blocked/models/BeadsReadyAndBlocked.tla \
-  --config .agents/skills/verify-ready-and-blocked/models/BeadsReadyAndBlocked.cfg \
-  --view .agents/skills/verify-ready-and-blocked/models/BeadsReadyAndBlocked.view.ts \
-  --out "$OUT_DIR"
-cat "$OUT_DIR/report.md"
-cat "$OUT_DIR/chart.mmd"
+spock check spec/          # or: bash scripts/verify-spock.sh
 ```
 
-To verify the fixed model (`FixReadyWaveAndBlockedJson = TRUE`), pass `--config .agents/skills/verify-ready-and-blocked/models/BeadsReadyAndBlocked.fixed.cfg`.
+Spock 0.18.0 (`cargo install --locked spock-cli --version 0.18.0`). The
+model was ported from the retired TLA+ files with `spock migrate`. `fixed`
+holds both invariants; `bug_unfixed` and `bug_unfixed_wave` (the fix off)
+must fail on the named invariant.
 
 ## Invariants
 
-| Invariant | Meaning | Status on `FixReadyWaveAndBlockedJson = FALSE` | Status on `FixReadyWaveAndBlockedJson = TRUE` |
+| Invariant | Meaning | Status on `FIX_READY_WAVE_AND_BLOCKED_JSON = false` | Status on `FIX_READY_WAVE_AND_BLOCKED_JSON = true` |
 |-----------|---------|------------------------------------------------|----------------------------------------------|
 | `WaveOrderingPreservedInReady` | Whenever a Wave 1 issue is returned by `br ready`, no Wave 2 issue may simultaneously be returned by `br ready`. | **VIOLATED in 2 steps**: `DeferW1Timed -> ExpireDeferClock`. Outer `WHERE` wakes `status = 'deferred' AND defer_until IS NOT NULL AND datetime(defer_until) <= datetime('now')` (`sqlite.rs:10381`), but the wave-gate `NOT EXISTS` subquery (`sqlite.rs:10441`) checks `lower_wave.status IN ('open', 'in_progress')`, ignoring the woken `status = 'deferred'` Wave 1 issue and releasing Wave 2 alongside Wave 1. | **VERIFIED & PASSING**. Lower wave gate includes expired timed deferrals (`defer_until <= now`). Regression witness: `tests/storage_ready.rs::ready_holds_wave_2_while_wave_1_timed_deferral_expired`. |
 | `ExplicitBlockedVisibleInBlockedJson` | Whenever a non-closed issue has `status = 'blocked'`, `br blocked --json` includes it. | **VIOLATED in 1 step**: `SetExplicitBlockedStatus`. `src/cli/commands/blocked.rs:114-120` short-circuits `--json` and `--format toon` when `!storage.may_have_blocked_command_results()?`, which checks `EXISTS(SELECT 1 FROM blocked_issues_cache LIMIT 1)` (`sqlite.rs:11878`) without checking `EXISTS(SELECT 1 FROM issues WHERE status = 'blocked' LIMIT 1)`. | **VERIFIED & PASSING**. Probe includes `EXISTS(SELECT 1 FROM issues WHERE status = 'blocked' LIMIT 1)`. Regression witness: `tests/storage_ready.rs::may_have_blocked_command_results_detects_explicit_blocked_issue`. |
@@ -55,4 +49,4 @@ To verify the fixed model (`FixReadyWaveAndBlockedJson = TRUE`), pass `--config 
 
 ## Maintenance
 
-When `src/storage/sqlite.rs` or `src/cli/commands/blocked.rs` changes, use `/maintain-formal-verification-skill` to update `models/BeadsReadyAndBlocked.tla` and re-run `/statechart` to verify both `.cfg` and `.fixed.cfg`.
+When `src/storage/sqlite.rs` or `src/cli/commands/blocked.rs` changes, update `spec/ready_and_blocked.spock` and re-run `spock check spec/`.

@@ -1,0 +1,206 @@
+// `br ready` keeps wave order, and an explicitly blocked bead shows in
+// `br blocked --json`. Ported from the retired TLA+ model
+// (.agents/skills/verify-ready-and-blocked) with `spock migrate`.
+
+const FIX_READY_WAVE_AND_BLOCKED_JSON: Bool;
+
+type W1Defer =
+    | None
+    | Expired
+    | Future
+
+type W1Status =
+    | Open
+    | InProgress
+    | Deferred
+    | Blocked
+    | Closed
+
+struct State {
+    w1_status: W1Status,
+    w1_defer: W1Defer,
+    w1_has_open_dep: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State { w1_status: Open, w1_defer: W1Defer::None, w1_has_open_dep: false }
+    }
+
+    action claim_w1(self) -> State {
+        require self.w1_status == Open;
+        require !self.w1_has_open_dep;
+        require (self.w1_defer == W1Defer::None || self.w1_defer == Expired);
+        Self {
+            ..self,
+            w1_status: InProgress,
+        }
+    }
+
+    action defer_w1timed(self) -> State {
+        require (self.w1_status == Open || self.w1_status == InProgress);
+        Self {
+            ..self,
+            w1_status: Deferred,
+            w1_defer: Future,
+        }
+    }
+
+    action defer_w1manual(self) -> State {
+        require (self.w1_status == Open || self.w1_status == InProgress);
+        Self {
+            ..self,
+            w1_status: Deferred,
+            w1_defer: W1Defer::None,
+        }
+    }
+
+    action expire_defer_clock(self) -> State {
+        require self.w1_status == Deferred;
+        require self.w1_defer == Future;
+        Self {
+            ..self,
+            w1_defer: Expired,
+        }
+    }
+
+    action undefer_w1(self) -> State {
+        require self.w1_status == Deferred;
+        Self {
+            ..self,
+            w1_status: Open,
+            w1_defer: W1Defer::None,
+        }
+    }
+
+    action set_explicit_blocked_status(self) -> State {
+        require (self.w1_status == Open || self.w1_status == InProgress);
+        Self {
+            ..self,
+            w1_status: Blocked,
+        }
+    }
+
+    action add_open_dep_blocker(self) -> State {
+        require !self.w1_has_open_dep;
+        require self.w1_status != Closed;
+        Self {
+            ..self,
+            w1_has_open_dep: true,
+        }
+    }
+
+    action resolve_dep_blocker(self) -> State {
+        require self.w1_has_open_dep;
+        Self {
+            ..self,
+            w1_has_open_dep: false,
+        }
+    }
+
+    action close_w1(self) -> State {
+        require self.w1_status == InProgress;
+        require !self.w1_has_open_dep;
+        Self {
+            ..self,
+            w1_status: Closed,
+            w1_defer: W1Defer::None,
+        }
+    }
+
+    action done(self) -> State {
+        require self.w1_status == Closed;
+        self
+    }
+
+    action next(self) -> State {
+        any {
+            self.claim_w1(),
+            self.defer_w1timed(),
+            self.defer_w1manual(),
+            self.expire_defer_clock(),
+            self.undefer_w1(),
+            self.set_explicit_blocked_status(),
+            self.add_open_dep_blocker(),
+            self.resolve_dep_blocker(),
+            self.close_w1(),
+            self.done(),
+        }
+    }
+
+    fn lower_wave_gate_active(self) -> Bool {
+        if FIX_READY_WAVE_AND_BLOCKED_JSON {
+            (self.w1_status == Open || self.w1_status == InProgress)
+            || self.w1_status == Deferred && self.w1_defer != W1Defer::None
+        } else {
+            (self.w1_status == Open || self.w1_status == InProgress)
+        }
+        && !self.w1_has_open_dep
+        && (self.w1_defer == W1Defer::None || self.w1_defer == Expired)
+    }
+
+    fn min_active_wave(self) -> Int {
+        if self.lower_wave_gate_active() { 1 } else { 999 }
+    }
+
+    fn w1in_ready(self) -> Bool {
+        (self.w1_status == Open || self.w1_status == Deferred && self.w1_defer != W1Defer::None)
+        && !self.w1_has_open_dep
+        && (self.w1_defer == W1Defer::None || self.w1_defer == Expired)
+        && 1 <= self.min_active_wave()
+    }
+
+    fn w2in_ready(self) -> Bool {
+        2 <= self.min_active_wave()
+    }
+
+    fn may_have_blocked_command_results(self) -> Bool {
+        if FIX_READY_WAVE_AND_BLOCKED_JSON {
+            self.w1_has_open_dep || self.w1_status == Blocked
+        } else {
+            self.w1_has_open_dep
+        }
+    }
+
+    fn w1in_blocked_json(self) -> Bool {
+        if !self.may_have_blocked_command_results() {
+            false
+        } else {
+            self.w1_status != Closed && (self.w1_status == Blocked || self.w1_has_open_dep)
+        }
+    }
+
+    fn wave_ordering_preserved_in_ready(self) -> Bool {
+        self.w1in_ready() ==> !self.w2in_ready()
+    }
+
+    fn explicit_blocked_visible_in_blocked_json(self) -> Bool {
+        self.w1_status == Blocked ==> self.w1in_blocked_json()
+    }
+}
+
+model fixed {
+    const FIX_READY_WAVE_AND_BLOCKED_JSON = true;
+    init = State::init;
+    next = State::next;
+    invariants = [
+        State::wave_ordering_preserved_in_ready,
+        State::explicit_blocked_visible_in_blocked_json,
+    ];
+}
+
+// Negative fixture: the unfixed ready/blocked queries.
+model bug_unfixed {
+    ..fixed;
+    const FIX_READY_WAVE_AND_BLOCKED_JSON = false;
+    invariants = [State::explicit_blocked_visible_in_blocked_json];
+    expect = invariant(State::explicit_blocked_visible_in_blocked_json);
+}
+
+// Negative fixture: an expired timed deferral releases wave 2 beside wave 1.
+model bug_unfixed_wave {
+    ..fixed;
+    const FIX_READY_WAVE_AND_BLOCKED_JSON = false;
+    invariants = [State::wave_ordering_preserved_in_ready];
+    expect = invariant(State::wave_ordering_preserved_in_ready);
+}
