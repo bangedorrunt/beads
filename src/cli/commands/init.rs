@@ -245,6 +245,9 @@ redirect
 
 # bv (beads viewer) lock file
 .bv.lock
+
+# Assignee export written by the orchestrator (local, per-machine)
+assignees.json
 ";
         write_init_file_if_missing(&gitignore_path, gitignore.as_bytes())?;
     }

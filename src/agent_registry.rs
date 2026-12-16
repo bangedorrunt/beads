@@ -1,6 +1,7 @@
-//! The spawn registry (`.flywheel/agent-names.json`) as the assignee dialect.
+//! The orchestrator's assignee export (`.beads/assignees.json`) as the
+//! assignee dialect.
 //!
-//! A flywheel project registers each herdr pane at spawn time: the pane NAME
+//! A flywheel project exports each herdr pane it spawns: the pane NAME
 //! (`flywheel-beads-oc`) and the mail IDENTITY pin it resolves to
 //! (`GreenStream`). `br update --assignee` stores the PIN, because that is the
 //! identity every other plane (mail, reservations, reclaim) agrees on; a
@@ -11,7 +12,7 @@
 //! herdr-name-shaped input must be registered — a typo is refused with the fix
 //! instead of silently poisoning the claim.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Deserialize;
 
@@ -30,8 +31,9 @@ struct RegistryEntry {
     mail_identity: Option<String>,
 }
 
-/// The project's spawn registry, loaded from `.flywheel/agent-names.json`
-/// next to the beads directory.
+/// The project's assignee export, loaded from `assignees.json` inside the
+/// beads directory (the orchestrator writes it; beads reads only its own
+/// directory).
 #[derive(Debug, Clone)]
 pub struct SpawnRegistry {
     entries: Vec<RegistryEntry>,
@@ -54,7 +56,7 @@ impl SpawnRegistry {
     /// file is normal (plain projects); a malformed one degrades to `None`
     /// so a corrupt registry never blocks ordinary assigns.
     pub fn load(beads_dir: &Path) -> Option<Self> {
-        let path = registry_path(beads_dir)?;
+        let path = beads_dir.join("assignees.json");
         let contents = std::fs::read_to_string(&path).ok()?;
         match serde_json::from_str::<Vec<RegistryEntry>>(&contents) {
             Ok(entries) => Some(Self { entries }),
@@ -118,15 +120,6 @@ impl SpawnRegistry {
     }
 }
 
-fn registry_path(beads_dir: &Path) -> Option<PathBuf> {
-    Some(
-        beads_dir
-            .parent()?
-            .join(".flywheel")
-            .join("agent-names.json"),
-    )
-}
-
 /// Fold an assignee input for `beads_dir` to the value the update stores.
 ///
 /// `explicit` marks the `br update --assignee` flag (as opposed to a
@@ -159,7 +152,7 @@ pub fn fold_assignee_for_store(
             "assignee",
             format!(
                 "'{name}' looks like a herdr pane name but this project's \
-                 .flywheel/agent-names.json does not register it; claim with the pin \
+                 .beads/assignees.json does not register it; claim with the pin \
                  (mail identity) instead, or register the pane first"
             ),
         )),

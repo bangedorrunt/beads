@@ -1,6 +1,6 @@
 //! E2E fence for `beads_rust-assignee-pin-normalized-rd8ch`.
 //!
-//! In a project with a spawn registry (`.flywheel/agent-names.json`),
+//! In a project with an assignee export (`.beads/assignees.json`),
 //! `br update --assignee` folds a registered herdr pane name to its mail
 //! identity pin, refuses an unregistered herdr-shaped name with the fix
 //! named, and stores pins (and non-herdr free strings) verbatim. `br show`
@@ -29,9 +29,8 @@ fn init_workspace_with_registry() -> BrWorkspace {
     let workspace = BrWorkspace::new();
     let init = run_br(&workspace, ["init"], "init");
     assert!(init.status.success(), "init failed: {}", init.stderr);
-    let flywheel_dir = workspace.root.join(".flywheel");
-    std::fs::create_dir_all(&flywheel_dir).expect("create .flywheel");
-    std::fs::write(flywheel_dir.join("agent-names.json"), REGISTRY).expect("write registry");
+    std::fs::write(workspace.root.join(".beads").join("assignees.json"), REGISTRY)
+        .expect("write assignee export");
     workspace
 }
 
@@ -84,7 +83,7 @@ fn assignee_pin_normalized_unknown_herdr_name_refused_with_fix() {
     );
     let transcript = format!("{}{}", update.stdout, update.stderr);
     assert!(
-        transcript.contains("agent-names.json") && transcript.contains("pin"),
+        transcript.contains("assignees.json") && transcript.contains("pin"),
         "the refusal must name the fix: {transcript}"
     );
     assert_eq!(
