@@ -29,8 +29,11 @@ fn init_workspace_with_registry() -> BrWorkspace {
     let workspace = BrWorkspace::new();
     let init = run_br(&workspace, ["init"], "init");
     assert!(init.status.success(), "init failed: {}", init.stderr);
-    std::fs::write(workspace.root.join(".beads").join("assignees.json"), REGISTRY)
-        .expect("write assignee export");
+    std::fs::write(
+        workspace.root.join(".beads").join("assignees.json"),
+        REGISTRY,
+    )
+    .expect("write assignee export");
     workspace
 }
 
